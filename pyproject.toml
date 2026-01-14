@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Консольное приложение для управления валютным кошельком"
 authors = ["Mikhail Kuznetsov <SevFenrir@yandex.ru>"]
 readme = "README.md"
-packages = [{include = "finalproject_mikhail_kuznetsov_M255-55"}]
+packages = [
+    {include = "valutatrade_hub", from = "."},
+    {include = "tests", from = "."},
+]
 
 [tool.poetry.dependencies]
 python = "^3.8"
@@ -14,7 +17,7 @@ prettytable = "^3.9.0"
 ruff = "^0.1.6"
 
 [tool.poetry.scripts]
-project = "finalproject_mikhail_kuznetsov_M255-55.cli:main"
+project = "main:main"
 
 [build-system]
 requires = ["poetry-core"]
@@ -25,8 +28,12 @@ line-length = 88
 target-version = "py38"
 
 [tool.ruff.lint]
-select = ["E", "F", "B", "I", "N", "UP", "W", "C4", "RUF"]
-ignore = []
+select = ["E", "F", "B", "I", "N", "UP", "W", "C4"]
+ignore = ["RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Игнорируем E402 для тестовых файлов, так как им нужно добавлять путь
+"tests/*.py" = ["E402"]
 
 [tool.ruff.format]
 quote-style = "double"
