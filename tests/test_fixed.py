@@ -115,8 +115,8 @@ if __name__ == "__main__":
         results.append(("test_json_operations", "failed"))
 
     print(
-        f"\n=== Результаты: {sum(1 for r in results if r[1]=='passed')} пройдено, "
-        f"{sum(1 for r in results if r[1]=='failed')} провалено ==="
+        f"\n=== Результаты: {sum(1 for r in results if r[1] == 'passed')} пройдено, "
+        f"{sum(1 for r in results if r[1] == 'failed')} провалено ==="
     )
 
     if all(r[1] == "passed" for r in results):

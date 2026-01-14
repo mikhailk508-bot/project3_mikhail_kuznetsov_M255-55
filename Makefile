@@ -1,70 +1,39 @@
+.PHONY: install project build publish package-install lint test clean
+
 install:
 	poetry install
 
-project:
+project: install
 	poetry run python main.py
-
-run: project
-
-test:
-	@echo "=== ЗАПУСК ТЕСТОВ ==="
-	@cd $(PWD) && poetry run python tests/test_fixed.py
-
-test-simple:
-	@echo "=== ПРОВЕРКА ИМПОРТОВ ==="
-	@poetry run python -c "import sys; sys.path.insert(0, '.'); from valutatrade_hub.core.models import User, Wallet, Portfolio; print('✅ Импорт моделей работает'); u = User(1, 'test', 'hash', 'salt'); w = Wallet('USD', 100); p = Portfolio(1); print('✅ Создание объектов работает'); print('✅ Все базовые тесты пройдены')"
 
 build:
 	poetry build
 
-publish:
-	poetry publish --dry-run
+publish: build
+	poetry publish
 
 package-install:
-	python3 -m pip install dist/*.whl
+	pip install dist/*.tar.gz
 
 lint:
-	@echo "=== ПРОВЕРКА СТИЛЯ КОДА ==="
-	@echo "Запускаем Ruff для проверки критических ошибок..."
-	@if poetry run ruff check . --select E,F,B,I,N,UP,W,C4 --exit-zero; then \
-		echo "✅ Линтинг пройден успешно (нет критических ошибок)"; \
-	else \
-		echo "⚠️ Найдены проблемы в коде"; \
-	fi
-	@echo ""
+	poetry run ruff check .
+	poetry run ruff format --check .
 
 format:
-	@echo "=== ФОРМАТИРОВАНИЕ КОДА ==="
-	@poetry run ruff format .
+	poetry run ruff format .
 
-clear-data:
-	@echo "Очистка данных..."
-	@rm -f data/*.json
-	@echo '[]' > data/users.json
-	@echo '[]' > data/portfolios.json
-	@echo '{}' > data/rates.json
-	@echo "✅ Данные очищены"
+test:
+	poetry run pytest tests/ -v
 
-init-test-data:
-	@echo "Инициализация тестовых данных..."
-	@poetry run python scripts/init_test_data.py
+clean:
+	rm -rf build dist *.egg-info
+	find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+	find . -type f -name "*.pyc" -delete
+	find . -type f -name "*.pyo" -delete
+	find . -type f -name ".coverage" -delete
+	find . -type d -name ".pytest_cache" -exec rm -rf {} + 2>/dev/null || true
+	find . -type d -name ".ruff_cache" -exec rm -rf {} + 2>/dev/null || true
 
-reset: clear-data
-	@echo "Полный сброс..."
-	@rm -rf .venv
-	@poetry install
+run: project
 
-help:
-	@echo "Доступные команды:"
-	@echo "  make install        - установить зависимости"
-	@echo "  make project        - запустить приложение (интерактивный режим)"
-	@echo "  make run            - то же, что и project"
-	@echo "  make test           - запустить тесты (test_fixed.py)"
-	@echo "  make test-simple    - быстрая проверка импортов"
-	@echo "  make lint           - проверить стиль кода (покажет результат)"
-	@echo "  make format         - отформатировать код"
-	@echo "  make build          - собрать пакет"
-	@echo "  make clear-data     - очистить все данные"
-	@echo "  make init-test-data - создать тестовые данные"
-	@echo "  make reset          - полный сброс (удалить .venv и данные)"
-	@echo "  make help           - показать эту справку"
+all: clean install lint test project

@@ -4,10 +4,58 @@
 
 import json
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 
-def load_data(filename: str) -> Any:
+def load_data(filename: str) -> dict:
+    """
+    Загружает данные из JSON файла.
+
+    Args:
+        filename: Имя файла без расширения .json
+
+    Returns:
+        Словарь с данными
+    """
+    import os
+
+    filepath = f"data/{filename}.json"
+
+    if not os.path.exists(filepath):
+        # Возвращаем структуру по умолчанию
+        if filename == "users":
+            return {"users": []}
+        elif filename == "portfolios":
+            return {"portfolios": []}
+        elif filename == "rates":
+            return {"pairs": {}, "last_refresh": None}
+        else:
+            return {}
+
+    try:
+        with open(filepath, encoding="utf-8") as f:
+            data = json.load(f)
+            # Гарантируем, что это словарь
+            if isinstance(data, list):
+                # Если файл содержит список, оборачиваем его
+                if filename == "users":
+                    return {"users": data}
+                elif filename == "portfolios":
+                    return {"portfolios": data}
+                else:
+                    return {"data": data}
+            return data
+    except Exception as e:
+        print(f"Ошибка загрузки данных из {filepath}: {e}")
+        # Возвращаем структуру по умолчанию
+        if filename == "users":
+            return {"users": []}
+        elif filename == "portfolios":
+            return {"portfolios": []}
+        elif filename == "rates":
+            return {"pairs": {}, "last_refresh": None}
+        else:
+            return {}
     """
     Загрузка данных из JSON файла.
 
@@ -27,7 +75,26 @@ def load_data(filename: str) -> Any:
         return []
 
 
-def save_data(filename: str, data: Any) -> bool:
+def save_data(filename: str, data: dict) -> None:
+    """
+    Сохраняет данные в JSON файл.
+
+    Args:
+        filename: Имя файла без расширения .json
+        data: Данные для сохранения
+    """
+    import os
+
+    # Создаем директорию data если её нет
+    os.makedirs("data", exist_ok=True)
+
+    filepath = f"data/{filename}.json"
+
+    try:
+        with open(filepath, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+    except Exception as e:
+        print(f"Ошибка сохранения данных в {filepath}: {e}")
     """
     Сохранение данных в JSON файл.
 
@@ -138,3 +205,22 @@ def get_exchange_rate_from_data(
         return 1.0 / rates_data[reverse_key].get("rate")
 
     return None
+
+
+def validate_amount(amount: float) -> None:
+    """
+    Проверяет корректность суммы.
+
+    Args:
+        amount: Сумма для проверки
+
+    Raises:
+        InvalidAmountError: Если сумма некорректна
+    """
+    from .exceptions import InvalidAmountError
+
+    if amount <= 0:
+        raise InvalidAmountError(f"Сумма должна быть положительной: {amount}")
+
+    if amount > 1_000_000_000:
+        raise InvalidAmountError(f"Сумма слишком большая: {amount}")

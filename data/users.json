@@ -1,8 +1,10 @@
-[
-  {
-    "user_id": 1,
-    "username": "testuser",
-    "password_hash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
-    "salt": "test_salt_123"
-  }
-]
+{
+  "users": [
+    {
+      "user_id": 1,
+      "username": "test",
+      "password_hash": "51cdb4f9299750fb5337c8069853de5c789726847fdd57badf0be51f921f0e09",
+      "salt": "241234b622b629891d265b31444bc5fa"
+    }
+  ]
+}

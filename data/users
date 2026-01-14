@@ -1,0 +1,10 @@
+{
+  "users": [
+    {
+      "user_id": 1,
+      "username": "test",
+      "password_hash": "51cdb4f9299750fb5337c8069853de5c789726847fdd57badf0be51f921f0e09",
+      "salt": "241234b622b629891d265b31444bc5fa"
+    }
+  ]
+}

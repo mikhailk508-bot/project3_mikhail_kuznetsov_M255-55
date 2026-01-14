@@ -1,0 +1,10 @@
+[
+    {
+        "id": 1,
+        "username": "testuser",
+        "email": "test@example.com",
+        "password_hash": "hashed_password",
+        "salt": "salt123",
+        "created_at": "2024-01-15T10:00:00"
+    }
+]

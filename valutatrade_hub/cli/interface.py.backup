@@ -1,0 +1,188 @@
+"""
+CLI интерфейс для ValutaTrade Hub
+"""
+import sys
+import logging
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+class CLIInterface:
+    """CLI интерфейс"""
+    
+    def __init__(self):
+        self.current_user = None
+    
+    def register(self):
+        """Регистрация нового пользователя"""
+        print("\n📝 Регистрация нового пользователя")
+        username = input("Имя пользователя: ").strip()
+        password = input("Пароль: ").strip()
+        
+        from valutatrade_hub.core.usecases import register_user
+        success, message = register_user(username, password)
+        
+        if success:
+            print(f"✅ {message}")
+        else:
+            print(f"❌ {message}")
+
+    def login(self):
+        """Вход пользователя"""
+        print("\n🔐 Вход в систему")
+        username = input("Имя пользователя: ").strip()
+        password = input("Пароль: ").strip()
+        
+        from valutatrade_hub.core.usecases import authenticate_user
+        success, user, message = authenticate_user(username, password)
+        
+        if success and user:
+            self.current_user = user
+            print(f"✅ {message}")
+            print(f"   Добро пожаловать, {user.username}!")
+        else:
+            print(f"❌ {message}")
+
+    def show_portfolio(self):
+        """Показ портфеля пользователя"""
+        if not self.current_user:
+            print("❌ Сначала выполните вход")
+            return
+        
+        from valutatrade_hub.core.usecases import get_user_portfolio
+        portfolio = get_user_portfolio(self.current_user.id)
+        
+        if portfolio:
+            print(f"\n💰 Портфель пользователя {self.current_user.username}")
+            print("   Балансы:")
+            for currency_code, wallet in portfolio.wallets.items():
+                print(f"   • {currency_code}: {wallet.balance:.2f}")
+        else:
+            print("❌ Портфель не найден")
+
+    def show_supported_currencies(self):
+        """Показ поддерживаемых валют"""
+        from valutatrade_hub.core.usecases import get_supported_currencies
+        currencies = get_supported_currencies()
+        
+        print("\n💱 Поддерживаемые валюты:")
+        print("   Фиатные: USD, EUR, GBP, JPY, CHF, CAD, AUD, CNY")
+        print("   Криптовалюты: BTC, ETH, LTC, XRP, BCH, ADA, DOT, DOGE")
+        print(f"\n   Всего: {len(currencies)} валют")
+
+    def create_test_data_cli(self):
+        """Создание тестовых данных через CLI"""
+        from valutatrade_hub.core.usecases import create_test_data
+        
+        print("\n🧪 Создание тестовых данных...")
+        try:
+            create_test_data()
+            print("✅ Тестовые данные созданы")
+        except Exception as e:
+            print(f"❌ Ошибка: {e}")
+
+    def display_menu(self):
+        """Отображение меню"""
+        print("\n" + "="*50)
+        print("🏦 VALUTATRADE HUB")
+        print("="*50)
+        
+        if not self.current_user:
+            print("1. 📝 Регистрация")
+            print("2. 🔐 Вход")
+            print("3. 💱 Показать поддерживаемые валюты")
+            print("4. 🧪 Создать тестовые данные")
+            print("5. 🚪 Выход")
+        else:
+            print(f"👤 Пользователь: {self.current_user.username}")
+            print("1. 💰 Показать портфель")
+            print("2. 📈 Купить валюту")
+            print("3. 📉 Продать валюту")
+            print("4. 💵 Пополнить баланс")
+            print("5. 📊 Показать курсы валют")
+            print("6. 🔓 Выйти")
+
+    def run(self):
+        """Запуск CLI интерфейса"""
+        import sys
+        from valutatrade_hub.logging_config import logger
+        
+        print("🚀 Запуск ValutaTrade Hub CLI")
+        logger.info("CLI интерфейс запущен")
+        
+        # Основной цикл
+        while True:
+            try:
+                self.display_menu()
+                
+                choice = input("\n🎯 Выберите действие: ").strip()
+                
+                if not self.current_user:
+                    # Меню для неавторизованных пользователей
+                    if choice == "1":
+                        self.register()
+                    elif choice == "2":
+                        self.login()
+                    elif choice == "3":
+                        self.show_supported_currencies()
+                    elif choice == "4":
+                        self.create_test_data_cli()
+                    elif choice == "5":
+                        print("\n👋 До свидания!")
+                        logger.info("CLI интерфейс завершен")
+                        sys.exit(0)
+                    else:
+                        print("❌ Неверный выбор")
+                else:
+                    # Меню для авторизованных пользователей
+                    if choice == "1":
+                        self.show_portfolio()
+                    elif choice == "2":
+                        self.buy_currency_cli()
+                    elif choice == "3":
+                        self.sell_currency_cli()
+                    elif choice == "4":
+                        self.add_funds_cli()
+                    elif choice == "5":
+                        self.show_exchange_rates()
+                    elif choice == "6":
+                        self.current_user = None
+                        print("🔓 Вы вышли из системы")
+                    else:
+                        print("❌ Неверный выбор")
+                        
+            except KeyboardInterrupt:
+                print("\n\n👋 До свидания!")
+                sys.exit(0)
+            except Exception as e:
+                logger.error(f"Ошибка в CLI интерфейсе: {e}")
+                print(f"❌ Произошла ошибка: {e}")
+
+    # Методы-заглушки для будущей реализации
+    def buy_currency_cli(self):
+        """Покупка валюты через CLI"""
+        print("\n📈 Покупка валюты (функция в разработке)")
+        print("   Эта функция будет реализована в следующих версиях")
+
+    def sell_currency_cli(self):
+        """Продажа валюты через CLI"""
+        print("\n📉 Продажа валюты (функция в разработке)")
+        print("   Эта функция будет реализована в следующих версиях")
+
+    def add_funds_cli(self):
+        """Пополнение баланса через CLI"""
+        print("\n💵 Пополнение баланса (функция в разработке)")
+        print("   Эта функция будет реализована в следующих версиях")
+
+    def show_exchange_rates(self):
+        """Показ курсов валют"""
+        print("\n📊 Курсы валют (функция в разработке)")
+        print("   Эта функция будет реализована в следующих версиях")
+
+def main():
+    """Точка входа"""
+    cli = CLIInterface()
+    return cli.run()
+
+if __name__ == "__main__":
+    sys.exit(main())

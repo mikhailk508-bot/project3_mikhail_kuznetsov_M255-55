@@ -6,263 +6,259 @@ import hashlib
 import secrets
 from typing import Optional, Tuple
 
+from ..decorators import log_domain_action
+from .currencies import get_currency
+from .exceptions import (
+    InvalidAmountError,
+)
 from .models import Portfolio, User
 from .utils import load_data, save_data
 
 
 def hash_password(password: str, salt: str) -> str:
-    """
-    Хэширование пароля с использованием соли.
-
-    Args:
-        password: Пароль
-        salt: Соль
-
-    Returns:
-        Хэш пароля
-    """
+    """Хэширует пароль с солью."""
     return hashlib.sha256((password + salt).encode()).hexdigest()
 
 
+def generate_salt() -> str:
+    """Генерирует случайную соль."""
+    return secrets.token_hex(16)
+
+
+def normalize_currency_code(currency_code: str) -> str:
+    """Нормализует код валюты."""
+    return currency_code.strip().upper()
+
+
+def validate_amount(amount: float) -> None:
+    """Проверяет корректность суммы."""
+    if amount <= 0:
+        raise InvalidAmountError(f"Сумма должна быть положительной: {amount}")
+
+
+@log_domain_action
 def register_user(username: str, password: str) -> Tuple[bool, str]:
-    """
-    Регистрация нового пользователя.
+    """Регистрирует нового пользователя."""
+    users_data = load_data("users")
+    users = users_data.get("users", [])
 
-    Args:
-        username: Имя пользователя
-        password: Пароль
+    if any(user.get("username") == username for user in users):
+        return False, f"Пользователь '{username}' уже существует"
 
-    Returns:
-        Кортеж (успех, сообщение)
-    """
-    users_data = load_data("users.json")
+    salt = generate_salt()
+    hashed_password = hash_password(password, salt)
 
-    # Проверка существования пользователя
-    for user_data in users_data:
-        if user_data["username"] == username:
-            return False, "Пользователь с таким именем уже существует"
+    user_id = len(users) + 1
+    new_user = User(user_id, username, hashed_password, salt)
 
-    # Генерация соли и хэширование пароля
-    salt = secrets.token_hex(16)
-    password_hash = hash_password(password, salt)
+    users.append(new_user.to_dict())
+    users_data["users"] = users
+    save_data("users", users_data)
 
-    # Создание нового пользователя
-    user_id = len(users_data) + 1
-    new_user = User(user_id, username, password_hash, salt)
+    portfolios_data = load_data("portfolios")
+    portfolios = portfolios_data.get("portfolios", [])
+    new_portfolio = Portfolio(user_id)
+    portfolios.append(new_portfolio.to_dict())
+    portfolios_data["portfolios"] = portfolios
+    save_data("portfolios", portfolios_data)
 
-    # Сохранение пользователя
-    users_data.append(new_user.to_dict())
-    save_data("users.json", users_data)
-
-    # Создание портфеля для пользователя
-    portfolio = Portfolio(user_id)
-    portfolio.add_currency("USD", 10000.0)  # Стартовый баланс
-
-    portfolios_data = load_data("portfolios.json")
-    portfolios_data.append(portfolio.to_dict())
-    save_data("portfolios.json", portfolios_data)
-
-    return True, "Регистрация успешна! Вам начислен стартовый бонус: 10000 USD"
+    return True, f"Пользователь '{username}' успешно зарегистрирован (ID: {user_id})"
 
 
+@log_domain_action
 def authenticate_user(username: str, password: str) -> Tuple[bool, Optional[User], str]:
-    """
-    Аутентификация пользователя.
+    """Аутентифицирует пользователя."""
+    users_data = load_data("users")
+    users = users_data.get("users", [])
 
-    Args:
-        username: Имя пользователя
-        password: Пароль
+    for user_data in users:
+        if user_data.get("username") == username:
+            salt = user_data.get("salt", "")
+            hashed_password = hash_password(password, salt)
 
-    Returns:
-        Кортеж (успех, объект User, сообщение)
-    """
-    users_data = load_data("users.json")
-
-    for user_data in users_data:
-        if user_data["username"] == username:
-            # Проверка пароля
-            salt = user_data["salt"]
-            password_hash = hash_password(password, salt)
-
-            if password_hash == user_data["password_hash"]:
-                user = User.from_dict(user_data)
+            if hashed_password == user_data.get("password_hash"):
+                user = User(
+                    user_data["user_id"],
+                    user_data["username"],
+                    user_data["password_hash"],
+                    user_data["salt"],
+                )
                 return True, user, "Аутентификация успешна"
+            else:
+                return False, None, "Неверный пароль"
 
-            return False, None, "Неверный пароль"
-
-    return False, None, "Пользователь не найден"
-
-
-def get_user_portfolio(user_id: int) -> Optional[Portfolio]:
-    """
-    Получение портфеля пользователя.
-
-    Args:
-        user_id: ID пользователя
-
-    Returns:
-        Объект Portfolio или None
-    """
-    portfolios_data = load_data("portfolios.json")
-
-    for portfolio_data in portfolios_data:
-        if portfolio_data["user_id"] == user_id:
-            return Portfolio.from_dict(portfolio_data)
-
-    return None
+    return False, None, f"Пользователь '{username}' не найден"
 
 
-def update_portfolio(portfolio: Portfolio) -> bool:
-    """
-    Обновление портфеля пользователя.
+@log_domain_action
+def get_exchange_rate(from_currency: str, to_currency: str) -> float:
+    """Получает курс обмена между двумя валютами."""
+    from_currency = normalize_currency_code(from_currency)
+    to_currency = normalize_currency_code(to_currency)
 
-    Args:
-        portfolio: Объект Portfolio
+    if from_currency == to_currency:
+        return 1.0
 
-    Returns:
-        True если успешно
-    """
-    portfolios_data = load_data("portfolios.json")
+    try:
+        rates_data = load_data("rates")
+        pairs = rates_data.get("pairs", {})
 
-    # Поиск и замена портфеля
-    for i, portfolio_data in enumerate(portfolios_data):
-        if portfolio_data["user_id"] == portfolio.user_id:
-            portfolios_data[i] = portfolio.to_dict()
-            save_data("portfolios.json", portfolios_data)
-            return True
+        pair_key = f"{from_currency}_{to_currency}"
+        if pair_key in pairs:
+            return float(pairs[pair_key]["rate"])
 
-    # Если портфель не найден, добавляем новый
-    portfolios_data.append(portfolio.to_dict())
-    save_data("portfolios.json", portfolios_data)
-    return True
+        return 1.0  # Заглушка
+
+    except Exception:
+        return 1.0  # Заглушка
 
 
-def get_exchange_rate(from_currency: str, to_currency: str) -> Optional[float]:
-    """
-    Получение курса обмена валют.
+@log_domain_action
+def buy_currency(user_id: int, currency_code: str, amount: float) -> Tuple[bool, str]:
+    """Покупка валюты."""
+    try:
+        validate_amount(amount)
 
-    Args:
-        from_currency: Исходная валюта
-        to_currency: Целевая валюта
+        currency = get_currency(currency_code)
 
-    Returns:
-        Курс обмена или None
-    """
-    rates_data = load_data("rates.json")
+        portfolios_data = load_data("portfolios")
+        portfolios = portfolios_data.get("portfolios", [])
 
-    # Проверка наличия прямого курса
-    key = f"{from_currency}_{to_currency}"
-    if key in rates_data:
-        return rates_data[key]["rate"]
+        portfolio = None
+        portfolio_idx = -1
+        for idx, p in enumerate(portfolios):
+            if p.get("user_id") == user_id:
+                portfolio = Portfolio.from_dict(p)
+                portfolio_idx = idx
+                break
 
-    # Проверка наличия обратного курса
-    reverse_key = f"{to_currency}_{from_currency}"
-    if reverse_key in rates_data:
-        return 1.0 / rates_data[reverse_key]["rate"]
+        if portfolio is None:
+            return False, f"Портфель для пользователя {user_id} не найден"
 
-    # Если оба курса USD доступны, можно рассчитать через USD
-    if from_currency != "USD" and to_currency != "USD":
-        usd_from = get_exchange_rate(from_currency, "USD")
-        usd_to = get_exchange_rate("USD", to_currency)
+        rate = get_exchange_rate("USD", currency_code)
+        cost_usd = amount * rate
 
-        if usd_from and usd_to:
-            return usd_from * usd_to
+        usd_balance = portfolio.get_currency_balance("USD")
+        if usd_balance < cost_usd:
+            return (
+                False,
+                f"Недостаточно средств. Доступно: {usd_balance} USD, требуется: {cost_usd} USD",
+            )
 
-    return None
+        portfolio.add_currency(currency_code, amount)
+        portfolio.add_currency("USD", -cost_usd)
+
+        portfolios[portfolio_idx] = portfolio.to_dict()
+        portfolios_data["portfolios"] = portfolios
+        save_data("portfolios", portfolios_data)
+
+        return True, f"Успешно куплено {amount} {currency_code} за {cost_usd:.2f} USD"
+
+    except Exception as e:
+        return False, f"Ошибка при покупке: {str(e)}"
 
 
-def buy_currency(
-    user_id: int, from_currency: str, to_currency: str, amount: float
-) -> Tuple[bool, str]:
-    """
-    Покупка валюты.
+@log_domain_action
+def sell_currency(user_id: int, currency_code: str, amount: float) -> Tuple[bool, str]:
+    """Продажа валюты."""
+    try:
+        validate_amount(amount)
 
-    Args:
-        user_id: ID пользователя
-        from_currency: Продаваемая валюта
-        to_currency: Покупаемая валюта
-        amount: Количество продаваемой валюты
+        currency = get_currency(currency_code)
 
-    Returns:
-        Кортеж (успех, сообщение)
-    """
-    # Получение портфеля
-    portfolio = get_user_portfolio(user_id)
-    if not portfolio:
-        return False, "Портфель не найден"
+        portfolios_data = load_data("portfolios")
+        portfolios = portfolios_data.get("portfolios", [])
 
-    # Получение курса
-    rate = get_exchange_rate(from_currency, to_currency)
-    if not rate:
-        return False, f"Курс {from_currency}/{to_currency} не найден"
+        portfolio = None
+        portfolio_idx = -1
+        for idx, p in enumerate(portfolios):
+            if p.get("user_id") == user_id:
+                portfolio = Portfolio.from_dict(p)
+                portfolio_idx = idx
+                break
 
-    # Проверка наличия достаточного баланса
-    from_wallet = portfolio.get_wallet(from_currency)
-    if not from_wallet or from_wallet.balance < amount:
-        return False, f"Недостаточно средств в валюте {from_currency}"
+        if portfolio is None:
+            return False, f"Портфель для пользователя {user_id} не найден"
 
-    # Расчет получаемой суммы
-    received_amount = amount * rate
+        currency_balance = portfolio.get_currency_balance(currency_code)
+        if currency_balance < amount:
+            return (
+                False,
+                f"Недостаточно {currency_code}. Доступно: {currency_balance}, требуется: {amount}",
+            )
 
-    # Получение или создание целевого кошелька
-    to_wallet = portfolio.get_wallet(to_currency)
-    if not to_wallet:
-        portfolio.add_currency(to_currency, 0.0)
-        to_wallet = portfolio.get_wallet(to_currency)
+        rate = get_exchange_rate(currency_code, "USD")
+        revenue_usd = amount * rate
 
-    # Выполнение операции
-    if from_wallet.withdraw(amount):
-        to_wallet.deposit(received_amount)
-        update_portfolio(portfolio)
+        portfolio.add_currency(currency_code, -amount)
+        portfolio.add_currency("USD", revenue_usd)
+
+        portfolios[portfolio_idx] = portfolio.to_dict()
+        portfolios_data["portfolios"] = portfolios
+        save_data("portfolios", portfolios_data)
+
         return (
             True,
-            f"Успешно! Куплено {received_amount:.2f} {to_currency} "
-            f"за {amount:.2f} {from_currency} (курс: {rate:.4f})",
+            f"Успешно продано {amount} {currency_code} за {revenue_usd:.2f} USD",
         )
 
-    return False, "Ошибка при снятии средств"
+    except Exception as e:
+        return False, f"Ошибка при продаже: {str(e)}"
 
 
-def sell_currency(
-    user_id: int, from_currency: str, to_currency: str, amount: float
-) -> Tuple[bool, str]:
-    """
-    Продажа валюты. Фактически это покупка другой валюты.
-
-    Args:
-        user_id: ID пользователя
-        from_currency: Продаваемая валюта
-        to_currency: Покупаемая валюта
-        amount: Количество продаваемой валюты
-
-    Returns:
-        Кортеж (успех, сообщение)
-    """
-    # Продажа - это покупка другой валюты
-    return buy_currency(user_id, from_currency, to_currency, amount)
+def create_test_user() -> Tuple[bool, str]:
+    """Создает тестового пользователя."""
+    return register_user("testuser", "password123")
 
 
-def add_funds(user_id: int, currency: str, amount: float) -> Tuple[bool, str]:
-    """
-    Пополнение баланса.
-
-    Args:
-        user_id: ID пользователя
-        currency: Валюта
-        amount: Сумма
-
-    Returns:
-        Кортеж (успех, сообщение)
-    """
-    portfolio = get_user_portfolio(user_id)
-    if not portfolio:
-        return False, "Портфель не найден"
-
-    wallet = portfolio.get_wallet(currency)
-    if not wallet:
-        portfolio.add_currency(currency, amount)
+def create_test_data() -> str:
+    """Создает тестовые данные."""
+    success, msg = create_test_user()
+    if success:
+        return f" {msg}"
     else:
-        wallet.deposit(amount)
+        return f"  {msg}"
 
-    update_portfolio(portfolio)
-    return True, f"Баланс пополнен на {amount} {currency}"
+
+@log_domain_action
+def get_user_portfolio(user_id: int):
+    """Получает портфель пользователя."""
+    from .models import Portfolio
+    from .utils import load_data
+
+    portfolios_data = load_data("portfolios")
+    portfolios = portfolios_data.get("portfolios", [])
+
+    for p in portfolios:
+        if p.get("user_id") == user_id:
+            return Portfolio.from_dict(p)
+
+    return None
+
+
+@log_domain_action
+def update_exchange_rates() -> tuple:
+    """Обновляет курсы валют."""
+    return True, "Курсы обновлены (заглушка)"
+
+
+@log_domain_action
+def get_all_rates() -> dict:
+    """Получает все доступные курсы валют."""
+    from .utils import load_data
+
+    try:
+        rates_data = load_data("rates")
+        return rates_data.get("pairs", {})
+    except Exception:
+        return {}
+
+
+@log_domain_action
+def create_test_data() -> str:
+    """Создает тестовые данные."""
+    success, msg = create_test_user()
+    if success:
+        return f" {msg}"
+    else:
+        return f"  {msg}"

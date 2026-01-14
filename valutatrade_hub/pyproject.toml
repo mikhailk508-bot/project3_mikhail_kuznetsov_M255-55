@@ -1,0 +1,72 @@
+[tool.poetry]
+name = "valutatrade-hub"
+version = "3.0.0"
+description = "Консольное приложение для управления валютным кошельком с расширенной архитектурой"
+authors = ["Mikhail Kuznetsov <SevFenrir@yandex.ru>"]
+readme = "README.md"
+packages = [
+    {include = "valutatrade_hub", from = "."},
+    {include = "tests", from = "."},
+]
+
+[tool.poetry.dependencies]
+python = "^3.8"
+prettytable = "^3.9.0"
+tomli = "^2.0.1"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.1.6"
+pytest = "^7.4.0"
+
+[tool.poetry.scripts]
+valutatrade = "main:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+# Настройки ValutaTrade Hub
+[tool.valutatrade]
+# Пути к данным
+data_dir = "data"
+logs_dir = "logs"
+
+# Настройки валют
+default_base_currency = "USD"
+rates_ttl_seconds = 300
+
+# Настройки логирования
+log_level = "INFO"
+log_format = "text"
+log_max_size_mb = 10
+log_backup_count = 5
+
+# Настройки безопасности
+max_login_attempts = 3
+session_timeout_minutes = 30
+password_min_length = 4
+
+# Настройки приложения
+app_name = "ValutaTrade Hub"
+app_version = "3.0"
+
+# Стартовые балансы для новых пользователей
+default_starting_balance = { USD = 10000.0, BTC = 0.5, EUR = 500.0 }
+
+# Поддерживаемые валюты
+supported_fiat = ["USD", "EUR", "GBP", "JPY", "CHF", "RUB"]
+supported_crypto = ["BTC", "ETH", "LTC", "XRP", "ADA"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "N", "UP", "W", "C4"]
+ignore = ["RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["E402"]
+
+[tool.ruff.format]
+quote-style = "double"
