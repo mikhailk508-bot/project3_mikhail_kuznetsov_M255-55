@@ -1,0 +1,32 @@
+[tool.poetry]
+name = "finalproject-mikhail-kuznetsov-m255-55"
+version = "0.1.0"
+description = "Консольное приложение для управления валютным кошельком"
+authors = ["Mikhail Kuznetsov <SevFenrir@yandex.ru>"]
+readme = "README.md"
+packages = [{include = "finalproject_mikhail_kuznetsov_M255-55"}]
+
+[tool.poetry.dependencies]
+python = "^3.8"
+prettytable = "^3.9.0"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.1.6"
+
+[tool.poetry.scripts]
+project = "finalproject_mikhail_kuznetsov_M255-55.cli:main"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.ruff]
+line-length = 88
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "N", "UP", "W", "C4", "RUF"]
+ignore = []
+
+[tool.ruff.format]
+quote-style = "double"
